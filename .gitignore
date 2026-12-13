@@ -1,0 +1,9 @@
+/target
+*.db
+*.db-shm
+*.db-wal
+*.exe
+*.WebView2/
+config.toml
+.env
+*.lapidrive_tmp
