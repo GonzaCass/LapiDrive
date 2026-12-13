@@ -39,6 +39,9 @@ pub struct GeneralConfig {
     /// Límite máximo de bajada en KB/s (0 = sin límite)
     #[serde(default)]
     pub max_download_kbps: u64,
+    /// Buscar actualizaciones automáticamente en segundo plano desde GitHub Releases
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -116,6 +119,7 @@ impl Default for GeneralConfig {
             pause_on_battery: false,
             max_upload_kbps: 0,
             max_download_kbps: 0,
+            auto_check_updates: true,
         }
     }
 }

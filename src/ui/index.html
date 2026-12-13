@@ -14,7 +14,7 @@
       <div class="topbar-brand">
         <img id="brand-icon" class="retro-icon" src="/favicon.svg" alt="LapiDrive" width="32" height="32">
         <span class="brand-name">LapiDrive</span>
-        <span class="version-chip">RUST</span>
+        <span class="version-chip" id="app-version-chip">v0.2.0</span>
       </div>
 
       <button type="button" class="cmd-trigger" id="btn-open-cmd" title="Buscar en todo tu OneDrive (Ctrl+K)">
@@ -101,6 +101,18 @@
 
       <!-- STAGE PRINCIPAL -->
       <main class="stage">
+        <!-- BANNER DE ACTUALIZACIÓN AUTOMÁTICA -->
+        <section class="callout" id="update-banner" hidden>
+          <div class="callout-copy">
+            <strong>Nueva versión de LapiDrive disponible (<span id="update-banner-ver">—</span>)</strong>
+            <p id="update-banner-notes">Descarga e instala la actualización automáticamente sin perder tu configuración.</p>
+          </div>
+          <div class="bar-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-banner-update">Actualizar ahora</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-banner-dismiss">Más tarde</button>
+          </div>
+        </section>
+
         <!-- 1. INICIO -->
         <section class="view is-active" data-panel="overview" role="tabpanel">
           <!-- BANNER LOGIN -->
@@ -410,6 +422,27 @@
                 </select>
               </div>
             </div>
+          </section>
+
+          <!-- ACTUALIZACIONES AUTOMÁTICAS -->
+          <section class="surface-card">
+            <div class="card-bar">
+              <div>
+                <h2>Actualizaciones automáticas</h2>
+                <p class="muted-xs">Versión instalada: <strong class="mono-xs" id="upd-current-ver">v0.2.0</strong> · <span id="upd-status-text">Verificando...</span></p>
+              </div>
+              <div class="bar-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates">Buscar actualizaciones</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-install-update" hidden>Descargar e instalar</button>
+              </div>
+            </div>
+            <label class="switch-row mt-sm">
+              <input type="checkbox" id="g-auto-updates" checked>
+              <span>
+                <strong>Comprobar actualizaciones automáticamente</strong>
+                <small>Verifica en segundo plano si hay una nueva versión estable en GitHub Releases.</small>
+              </span>
+            </label>
           </section>
 
           <!-- CUENTAS -->

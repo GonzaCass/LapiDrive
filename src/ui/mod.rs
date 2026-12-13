@@ -18,6 +18,7 @@ use crate::onedrive_detect::{
 use crate::state::{ConflictRecord, StateDb, SyncItem};
 use crate::sync::scanner::is_windows_cloud_placeholder;
 use crate::sync::SyncProgress;
+use crate::updater::{check_for_updates, download_and_apply_update, UpdateInfo};
 use axum::extract::{Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -53,6 +54,7 @@ pub struct UiState {
     pub activity: ActivityHub,
     pub on_show_window: Option<Arc<dyn Fn() + Send + Sync>>,
     pub od_cache: Arc<RwLock<Option<(Instant, OfficialOneDriveInfo)>>>,
+    pub update_cache: Arc<RwLock<UpdateInfo>>,
 }
 
 impl UiState {
@@ -74,6 +76,7 @@ impl UiState {
             activity,
             on_show_window,
             od_cache: Arc::new(RwLock::new(None)),
+            update_cache: Arc::new(RwLock::new(UpdateInfo::unchecked())),
         }
     }
 
@@ -293,6 +296,33 @@ pub async fn serve_ui(
         let _ = warmup.get_official_onedrive_cached().await;
     });
 
+    // Verificación automática periódica de actualizaciones (GitHub Releases)
+    let upd_state = shared.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        loop {
+            let auto_enabled = AppConfig::load(&upd_state.config_path)
+                .map(|c| c.general.auto_check_updates)
+                .unwrap_or(true);
+            if auto_enabled {
+                let info = check_for_updates().await;
+                if info.update_available {
+                    if let Some(ref ver) = info.latest_version {
+                        upd_state.activity.push(
+                            "info",
+                            "sistema",
+                            format!("Nueva versión disponible de LapiDrive: v{ver}"),
+                        );
+                    }
+                }
+                if let Ok(mut guard) = upd_state.update_cache.write() {
+                    *guard = info;
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+
     let app = Router::new()
         .route("/", get(get_index))
         .route("/styles.css", get(get_styles))
@@ -327,6 +357,9 @@ pub async fn serve_ui(
         .route("/api/system/autostart", post(post_system_autostart))
         .route("/api/system/context-menu", post(post_system_context_menu))
         .route("/api/system/cloud-filter", post(post_system_cloud_filter))
+        .route("/api/update/status", get(get_update_status))
+        .route("/api/update/check", post(post_update_check))
+        .route("/api/update/install", post(post_update_install))
         .route("/api/sync/recent-files", get(get_recent_files))
         .route("/api/conflicts/resolve", post(post_resolve_conflict))
         .route("/api/conflicts/open", post(post_open_conflict))
@@ -2077,6 +2110,92 @@ async fn post_filter_test(
             Json(FilterTestRes {
                 allowed: false,
                 reason: format!("Error compilando filtros: {e}"),
+            }),
+        ),
+    }
+}
+
+async fn get_update_status(State(st): State<Arc<UiState>>) -> Json<UpdateInfo> {
+    let info = st
+        .update_cache
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| UpdateInfo::unchecked());
+    Json(info)
+}
+
+async fn post_update_check(State(st): State<Arc<UiState>>) -> Json<UpdateInfo> {
+    let info = check_for_updates().await;
+    if let Ok(mut guard) = st.update_cache.write() {
+        *guard = info.clone();
+    }
+    Json(info)
+}
+
+async fn post_update_install(State(st): State<Arc<UiState>>) -> (StatusCode, Json<ApiMsg>) {
+    let info = check_for_updates().await;
+    if let Ok(mut guard) = st.update_cache.write() {
+        *guard = info.clone();
+    }
+
+    if let Some(err) = info.error {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiMsg {
+                ok: false,
+                message: err,
+            }),
+        );
+    }
+
+    if !info.update_available {
+        return (
+            StatusCode::OK,
+            Json(ApiMsg {
+                ok: true,
+                message: format!("Ya estás usando la última versión (v{}).", info.current_version),
+            }),
+        );
+    }
+
+    let Some(download_url) = info.download_url else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(ApiMsg {
+                ok: false,
+                message: "El release publicado no incluye un ejecutable descargable.".into(),
+            }),
+        );
+    };
+
+    match download_and_apply_update(&download_url).await {
+        Ok(_) => {
+            let target_ver = info.latest_version.unwrap_or_else(|| "nueva".into());
+            st.activity.push(
+                "ok",
+                "sistema",
+                format!("Actualización v{target_ver} descargada; reiniciando LapiDrive..."),
+            );
+            // Dar tiempo para que la respuesta HTTP llegue a la interfaz antes de salir
+            tokio::spawn(async {
+                tokio::time::sleep(Duration::from_millis(450)).await;
+                std::process::exit(0);
+            });
+            (
+                StatusCode::OK,
+                Json(ApiMsg {
+                    ok: true,
+                    message: format!(
+                        "Actualización v{target_ver} lista. Reiniciando LapiDrive automáticamente..."
+                    ),
+                }),
+            )
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiMsg {
+                ok: false,
+                message: format!("Error instalando actualización: {e}"),
             }),
         ),
     }

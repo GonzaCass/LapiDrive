@@ -260,6 +260,7 @@ function renderSettings(cfg, runtime) {
   $('#g-max-down').value = cfg.general.max_download_kbps ?? 0;
   $('#g-verify-hashes').checked = Boolean(cfg.general.verify_hashes);
   $('#g-pause-battery').checked = Boolean(cfg.general.pause_on_battery);
+  $('#g-auto-updates').checked = cfg.general.auto_check_updates !== false;
   $('#s-recycle-bin').checked = Boolean(cfg.sync.use_recycle_bin);
   $('#s-auto-download').checked = Boolean(cfg.sync.auto_download_new_remote);
   $('#s-conflict').value = cfg.sync.conflict_policy;
@@ -772,6 +773,7 @@ function bindEvents() {
     cfg.general.max_download_kbps = Number($('#g-max-down').value) || 0;
     cfg.general.verify_hashes = $('#g-verify-hashes').checked;
     cfg.general.pause_on_battery = $('#g-pause-battery').checked;
+    cfg.general.auto_check_updates = $('#g-auto-updates').checked;
     cfg.sync.use_recycle_bin = $('#s-recycle-bin').checked;
     cfg.sync.auto_download_new_remote = $('#s-auto-download').checked;
     cfg.sync.conflict_policy = $('#s-conflict').value;
@@ -813,6 +815,97 @@ function bindEvents() {
     const b = await postJson('/api/config/raw', { toml: $('#raw-toml').value });
     if (b.ok) await fetchState();
   });
+
+  $('#btn-check-updates').addEventListener('click', triggerUpdateCheck);
+  $('#btn-install-update').addEventListener('click', triggerUpdateInstall);
+  $('#btn-banner-update').addEventListener('click', triggerUpdateInstall);
+  $('#btn-banner-dismiss').addEventListener('click', () => {
+    $('#update-banner').hidden = true;
+  });
+}
+
+let updateDismissed = false;
+
+function renderUpdateInfo(info) {
+  if (!info) return;
+  const cur = info.current_version ? `v${info.current_version}` : 'v0.2.0';
+  $('#app-version-chip').textContent = cur;
+  $('#upd-current-ver').textContent = cur;
+
+  const statusEl = $('#upd-status-text');
+  const installBtn = $('#btn-install-update');
+  const banner = $('#update-banner');
+
+  if (info.error) {
+    statusEl.textContent = info.error;
+    installBtn.hidden = true;
+    banner.hidden = true;
+    return;
+  }
+
+  if (info.update_available && info.latest_version) {
+    const latest = `v${info.latest_version}`;
+    const sizeTxt = info.asset_size ? ` (${formatBytes(info.asset_size)})` : '';
+    statusEl.textContent = `Disponible ${latest}${sizeTxt}`;
+    installBtn.hidden = false;
+    installBtn.textContent = `Instalar ${latest}`;
+    $('#update-banner-ver').textContent = latest;
+    $('#update-banner-notes').textContent = info.release_notes
+      ? info.release_notes.split('\n')[0].slice(0, 140)
+      : 'Descarga e instala la actualización automáticamente sin perder tu configuración.';
+    if (!updateDismissed) banner.hidden = false;
+  } else if (info.checked_at) {
+    statusEl.textContent = `Todo al día (comprobado ${formatTime(info.checked_at)})`;
+    installBtn.hidden = true;
+    banner.hidden = true;
+  } else {
+    statusEl.textContent = 'Listo para comprobar';
+    installBtn.hidden = true;
+  }
+}
+
+async function fetchUpdateStatus() {
+  try {
+    const res = await fetch('/api/update/status');
+    if (res.ok) renderUpdateInfo(await res.json());
+  } catch { /* ignore */ }
+}
+
+async function triggerUpdateCheck() {
+  const btn = $('#btn-check-updates');
+  btn.disabled = true;
+  $('#upd-status-text').textContent = 'Buscando en GitHub Releases...';
+  try {
+    const res = await fetch('/api/update/check', { method: 'POST' });
+    const info = await res.json();
+    updateDismissed = false;
+    renderUpdateInfo(info);
+    if (info.update_available && info.latest_version) {
+      showToast(`Nueva versión disponible: v${info.latest_version}`);
+    } else if (!info.error) {
+      showToast(`Ya tienes la última versión (v${info.current_version})`);
+    }
+  } catch (e) {
+    showToast(`No se pudo verificar actualizaciones: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function triggerUpdateInstall() {
+  const btns = [$('#btn-install-update'), $('#btn-banner-update')];
+  btns.forEach((b) => { if (b) { b.disabled = true; b.textContent = 'Descargando...'; } });
+  showToast('Descargando actualización de LapiDrive...');
+  try {
+    const res = await fetch('/api/update/install', { method: 'POST' });
+    const d = await res.json();
+    showToast(d.message || (d.ok ? 'Reiniciando LapiDrive...' : 'Error instalando actualización'));
+    if (!d.ok) {
+      btns.forEach((b) => { if (b) { b.disabled = false; b.textContent = 'Actualizar ahora'; } });
+    }
+  } catch {
+    showToast('Actualizando y reiniciando LapiDrive...');
+  }
 }
 
 setTheme(localStorage.getItem('lapidrive-theme') || 'dark');
@@ -821,4 +914,6 @@ fetchState().then(() => {
   connectSSE();
   loadQuota();
   loadRecentFiles();
+  fetchUpdateStatus();
+  setTimeout(fetchUpdateStatus, 8500);
 });

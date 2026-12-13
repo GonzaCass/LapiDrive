@@ -12,4 +12,5 @@ pub mod state;
 pub mod sync;
 pub mod tray;
 pub mod ui;
+pub mod updater;
 pub mod watcher;
