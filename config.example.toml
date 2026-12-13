@@ -1,0 +1,100 @@
+# LapiDrive - Archivo de configuración de ejemplo
+# Copiar a %APPDATA%\LapiDrive\config.toml (o usar `lapidrive config init`)
+
+[general]
+# Intervalo en segundos entre consultas incrementales (delta) a OneDrive
+poll_interval_secs = 60
+# Milisegundos de espera para agrupar cambios locales antes de sincronizar
+debounce_ms = 1500
+# Máximo de transferencias simultáneas (subidas/descargas)
+max_concurrent_transfers = 4
+# Nivel de logs: error, warn, info, debug, trace
+log_level = "info"
+# Verificar hashes QuickXorHash para evitar transferencias redundantes
+verify_hashes = true
+
+[sync]
+# Política de resolución de conflictos cuando un archivo cambia en local y remoto:
+#   "rename_local" -> renombra el archivo local como `<nombre> (conflicto <fecha>).<ext>` y descarga el remoto (recomendado)
+#   "local_wins"   -> sobrescribe el archivo remoto con el local
+#   "remote_wins"  -> sobrescribe el archivo local con el remoto
+#   "skip"         -> no toca ninguno y registra el conflicto
+conflict_policy = "rename_local"
+
+# Tamaño mínimo en MB para usar subida resumible por bloques (UploadSession)
+chunked_upload_threshold_mb = 4
+# Tamaño de cada bloque en KB (debe ser múltiplo de 320 KB según Microsoft Graph)
+chunk_size_kb = 3200
+
+[filters]
+# Tamaño máximo de archivo a sincronizar en MB (0 = sin límite)
+max_file_size_mb = 0
+# Ignorar archivos ocultos (que empiezan con `.` o con atributo oculto en Windows)
+ignore_hidden = true
+# Leer archivos `.lapidriveignore` dentro de las carpetas sincronizadas
+respect_ignore_files = true
+
+# Patrones de exclusión estilo .gitignore
+exclude_patterns = [
+    "node_modules/**",
+    "target/**",
+    ".git/**",
+    "__pycache__/**",
+    "*.tmp",
+    "*.bak",
+    "~$*",
+    "Thumbs.db",
+    "desktop.ini",
+    ".DS_Store",
+]
+
+# Extensiones bloqueadas (sin punto, insensible a mayúsculas)
+exclude_extensions = [
+    "tmp",
+    "crdownload",
+    "part",
+]
+
+# Si esta lista NO está vacía, SOLO se sincronizarán archivos con estas extensiones
+include_extensions = []
+
+# ==============================================================================
+# Cuentas de OneDrive (soporta múltiples cuentas: Personal y Microsoft 365)
+# ==============================================================================
+
+[[accounts]]
+# Nombre identificador único de la cuenta
+name = "personal"
+# Habilitar o deshabilitar temporalmente esta cuenta
+enabled = true
+# Client ID de la aplicación registrada en Microsoft Entra ID (Azure AD)
+# Puedes crear una app gratuita en https://portal.azure.com -> App registrations
+# con redirección "http://localhost:53682/callback" y "Allow public client flows = Yes"
+client_id = "TU_CLIENT_ID_AQUI"
+# Tenant: "common" (Personal + Empresarial), "consumers" (solo Personal),
+# "organizations" (solo Empresarial/Educativo), o tu Tenant ID específico
+tenant = "common"
+# Carpeta local donde se sincronizará esta cuenta
+local_dir = "C:\\Users\\TuUsuario\\LapiDrive\\Personal"
+# Carpeta raíz remota dentro de OneDrive (vacío = raíz completa de OneDrive)
+remote_root = ""
+
+# Sincronización selectiva: si no está vacía, SOLO se sincronizan estas carpetas remotas
+selective_folders = [
+    # "Documentos",
+    # "Proyectos/Rust",
+]
+
+# Reglas de exclusión adicionales específicas para esta cuenta (se suman a [filters])
+extra_exclude_patterns = []
+
+# Ejemplo de segunda cuenta (Microsoft 365 / Trabajo):
+# [[accounts]]
+# name = "trabajo"
+# enabled = false
+# client_id = "TU_CLIENT_ID_AQUI"
+# tenant = "organizations"
+# local_dir = "C:\\Users\\TuUsuario\\LapiDrive\\Trabajo"
+# remote_root = ""
+# selective_folders = ["Trabajo", "Compartidos"]
+# extra_exclude_patterns = ["*.iso", "build/**"]

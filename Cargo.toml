@@ -1,0 +1,83 @@
+[package]
+name = "lapidrive"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight, highly customizable OneDrive client written in Rust"
+license = "MIT"
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"
+axum = "0.8"
+
+# CLI
+clap = { version = "4", features = ["derive", "env"] }
+
+# HTTP & Microsoft Graph
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+url = "2"
+
+# Serialization & Config
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Local state database (embedded SQLite, no external DLLs)
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Filtering & filesystem traversal
+globset = "0.4"
+walkdir = "2"
+directories = "5"
+
+# File system watching
+notify = "7"
+notify-debouncer-mini = "0.5"
+
+# Crypto, hashing & auth
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+keyring = { version = "3", features = ["windows-native"] }
+
+# Date/time, logging, errors
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# System tray & OS integration
+tray-icon = "0.19"
+tao = "0.30"
+wry = "0.47"
+open = "5"
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_CloudFilters",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Com",
+    "Win32_System_CorrelationVector",
+    "Storage",
+    "Storage_Provider",
+    "Storage_Streams",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
