@@ -7,3 +7,4 @@
 config.toml
 .env
 *.lapidrive_tmp
+web/node_modules/

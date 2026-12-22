@@ -40,9 +40,10 @@ use tracing::{error, info};
 
 pub const DEFAULT_UI_PORT: u16 = 53683;
 
-const INDEX_HTML: &str = include_str!("index.html");
-const STYLES_CSS: &str = include_str!("styles.css");
-const APP_JS: &str = include_str!("app.js");
+// Interfaz React + Tailwind ya compilada. El código fuente está en web/ (npm run build).
+const INDEX_HTML: &str = include_str!("dist/index.html");
+const STYLES_CSS: &str = include_str!("dist/app.css");
+const APP_JS: &str = include_str!("dist/app.js");
 
 #[derive(Clone)]
 pub struct UiState {
@@ -325,7 +326,7 @@ pub async fn serve_ui(
 
     let app = Router::new()
         .route("/", get(get_index))
-        .route("/styles.css", get(get_styles))
+        .route("/app.css", get(get_styles))
         .route("/app.js", get(get_app_js))
         .route("/favicon.svg", get(get_favicon))
         .route("/api/state", get(get_state))

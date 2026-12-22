@@ -4,7 +4,9 @@ Cliente ligero, nativo y altamente personalizable de **Microsoft OneDrive** para
 
 Diseñado como reemplazo directo del cliente oficial de Microsoft: bajo consumo de CPU/RAM, modo **On-Prem vs On-Cloud** sin descargas masivas, integración nativa con **Windows Cloud Filter API (`cfapi`)**, reglas estilo `.gitignore`, búsqueda instantánea global y configuración transparente en `config.toml`.
 
-![Interfaz de LapiDrive](assets/screenshot.png)
+![Inicio de LapiDrive](assets/screenshot.png)
+
+![Archivos: qué está en la PC y qué queda en la nube](assets/screenshot-files.png)
 
 ## Características principales
 
@@ -53,6 +55,8 @@ cargo build --release --bin lapidrive-ui
 cargo build --release --bin lapidrive
 ```
 
+La interfaz está hecha con React y Tailwind en `web/`. El resultado ya viene en `src/ui/dist`, así que Node solo hace falta para cambiarla: `npm install` y `npm run build` dentro de `web/`, y después `cargo build`.
+
 Los binarios compilados quedan en `target\release\lapidrive-ui.exe` y `target\release\lapidrive.exe`.
 
 ---
@@ -69,4 +73,4 @@ Los binarios compilados quedan en `target\release\lapidrive-ui.exe` y `target\re
 - `src/filter.rs` — Motor de exclusiones estilo `.gitignore`.
 - `src/hash.rs` — Implementación nativa de `QuickXorHash` y `SHA-256`.
 - `src/icon.rs` & `build.rs` — Generador pixel-art retro-bit 24×24 (SVG, RGBA y `.ico` de Windows).
-- `src/ui/` — Panel web local (`axum` + SSE) embebido con `include_str!` (0 frameworks JS).
+- `src/ui/` — Panel web local (`axum` + SSE) con la interfaz React ya compilada en `src/ui/dist`.
