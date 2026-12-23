@@ -10,6 +10,10 @@ pub enum LapiError {
     #[error("Error de autenticación: {0}")]
     Auth(String),
 
+    /// La cuenta nunca inició sesión, la cerró o le venció: falta un paso del usuario, no es una falla.
+    #[error("Falta iniciar sesión en la cuenta '{0}'")]
+    LoginRequired(String),
+
     #[error("Error de Microsoft Graph API ({status}): {message}")]
     GraphApi { status: u16, message: String },
 

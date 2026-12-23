@@ -88,26 +88,21 @@ impl AuthProvider {
             *guard = TokenStore::load(&self.account.name)?;
         }
 
-        let token = guard.clone().ok_or_else(|| {
-            LapiError::Auth(format!(
-                "La cuenta '{}' no está autenticada. Ejecuta: lapidrive auth login --account {}",
-                self.account.name, self.account.name
-            ))
-        })?;
+        let login_required = || LapiError::LoginRequired(self.account.name.clone());
+        let token = guard.clone().ok_or_else(login_required)?;
 
         if !token.is_expired() {
             return Ok(token.access_token);
         }
 
-        let refresh_token = token.refresh_token.ok_or_else(|| {
-            LapiError::Auth(format!(
-                "El token de '{}' expiró y no hay refresh_token. Vuelve a iniciar sesión.",
-                self.account.name
-            ))
-        })?;
+        let refresh_token = token.refresh_token.ok_or_else(login_required)?;
 
         info!("Refrescando token OAuth2 para cuenta '{}'...", self.account.name);
-        let refreshed = self.refresh(&refresh_token).await?;
+        let refreshed = self.refresh(&refresh_token).await.map_err(|e| match e {
+            // Microsoft responde `invalid_grant` cuando la sesión venció o fue revocada.
+            LapiError::Auth(msg) if msg.contains("invalid_grant") => login_required(),
+            other => other,
+        })?;
         TokenStore::save(&self.account.name, &refreshed)?;
         let access = refreshed.access_token.clone();
         *guard = Some(refreshed);

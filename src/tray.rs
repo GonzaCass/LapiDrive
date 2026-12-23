@@ -95,7 +95,8 @@ pub fn run_tray(
         });
     });
 
-    let _ = ready_rx.recv_timeout(std::time::Duration::from_secs(3));
+    // En una PC cargada (al iniciar Windows) puede tardar: si la ventana carga antes, muestra un error de conexión.
+    let _ = ready_rx.recv_timeout(std::time::Duration::from_secs(30));
 
     // Icono retro-bit 32x32 para la ventana nativa de Windows
     let (rgba, dim) = render_retro_rgba(RetroPalette::for_status(&DaemonStatus::Idle), 2);

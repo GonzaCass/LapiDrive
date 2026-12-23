@@ -32,7 +32,7 @@ impl RetroPalette {
                 badge_border: [9, 13, 24, 255],
                 show_badge: true,
             },
-            DaemonStatus::Paused => Self {
+            DaemonStatus::Paused | DaemonStatus::NeedsLogin(_) => Self {
                 led_core: [251, 191, 36, 255],  // #FBBF24 ámbar pausado
                 led_glow: [217, 119, 6, 255],   // #D97706
                 badge_border: [20, 18, 12, 255],

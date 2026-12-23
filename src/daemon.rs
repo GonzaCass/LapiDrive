@@ -1,7 +1,7 @@
 use crate::auth::AuthProvider;
 use crate::cloud_filter::{is_cloud_filter_registered, register_cloud_filter, CloudFilterProvider};
 use crate::config::AppConfig;
-use crate::error::Result;
+use crate::error::{LapiError, Result};
 use crate::graph::GraphClient;
 use crate::onedrive_detect::is_running_on_battery;
 use crate::sync::{SyncEngine, SyncProgress};
@@ -31,6 +31,8 @@ pub enum DaemonStatus {
     Idle,
     Syncing,
     Paused,
+    /// Cuenta que tiene que iniciar sesión.
+    NeedsLogin(String),
     Error(String),
 }
 
@@ -40,6 +42,7 @@ impl DaemonStatus {
             DaemonStatus::Idle => "Sincronizado".to_string(),
             DaemonStatus::Syncing => "Sincronizando...".to_string(),
             DaemonStatus::Paused => "En pausa".to_string(),
+            DaemonStatus::NeedsLogin(_) => "Falta iniciar sesión".to_string(),
             DaemonStatus::Error(e) => format!("Error: {e}"),
         }
     }
@@ -240,6 +243,10 @@ pub async fn run_daemon(
                         continue;
                     }
                 }
+                // Sin sesión no hay nada que sincronizar hasta que el usuario la inicie.
+                if matches!(&*status_tx.borrow(), DaemonStatus::NeedsLogin(a) if *a == acc_name) {
+                    continue;
+                }
                 if let Some(engine) = engines.get(&acc_name) {
                     let _ = status_tx.send(DaemonStatus::Syncing);
                     activity.push("info", &acc_name, "Cambio local detectado; sincronizando...");
@@ -255,6 +262,10 @@ pub async fn run_daemon(
                                 ),
                             );
                             let _ = status_tx.send(DaemonStatus::Idle);
+                        }
+                        Err(LapiError::LoginRequired(account)) => {
+                            let _ = progress_tx.send(SyncProgress::default());
+                            let _ = status_tx.send(DaemonStatus::NeedsLogin(account));
                         }
                         Err(e) => {
                             error!("[{acc_name}] Error en sincronización por cambio local: {e}");
@@ -339,6 +350,7 @@ async fn sync_all(
 ) {
     let _ = status_tx.send(DaemonStatus::Syncing);
     let mut last_err: Option<String> = None;
+    let mut needs_login: Option<String> = None;
 
     for (name, engine) in engines {
         match engine.sync_once(false).await {
@@ -366,6 +378,11 @@ async fn sync_all(
                 }
                 // Si no hubo cambios, no ensuciar el feed de actividad con mensajes repetitivos
             }
+            Err(LapiError::LoginRequired(account)) => {
+                info!("[{name}] Falta iniciar sesión.");
+                activity.push("info", name, "Iniciá sesión para empezar a sincronizar");
+                needs_login = Some(account);
+            }
             Err(e) => {
                 error!("[{name}] Error sincronizando: {e}");
                 activity.push("error", name, e.to_string());
@@ -377,19 +394,41 @@ async fn sync_all(
     let _ = progress_tx.send(SyncProgress {
         active: false,
         phase: if last_err.is_some() {
-            "Con errores".into()
+            "No se pudo sincronizar todo".into()
+        } else if needs_login.is_some() {
+            "Falta iniciar sesión".into()
         } else {
             "Todo al día".into()
         },
         ..Default::default()
     });
 
-    match last_err {
-        Some(err) => {
-            let _ = status_tx.send(DaemonStatus::Error(err));
-        }
-        None => {
-            let _ = status_tx.send(DaemonStatus::Idle);
-        }
+    let _ = status_tx.send(final_status(last_err, needs_login));
+}
+
+fn final_status(last_err: Option<String>, needs_login: Option<String>) -> DaemonStatus {
+    match (last_err, needs_login) {
+        (Some(err), _) => DaemonStatus::Error(err),
+        (None, Some(account)) => DaemonStatus::NeedsLogin(account),
+        (None, None) => DaemonStatus::Idle,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_session_is_not_an_error() {
+        assert_eq!(final_status(None, Some("personal".into())), DaemonStatus::NeedsLogin("personal".into()));
+        assert_eq!(final_status(Some("red".into()), Some("personal".into())), DaemonStatus::Error("red".into()));
+        assert_eq!(final_status(None, None), DaemonStatus::Idle);
+        assert_eq!(DaemonStatus::NeedsLogin("personal".into()).label(), "Falta iniciar sesión");
+    }
+
+    #[test]
+    fn needs_login_reaches_the_ui_with_its_account() {
+        let json = serde_json::to_value(DaemonStatus::NeedsLogin("personal".into())).unwrap();
+        assert_eq!(json, serde_json::json!({ "kind": "needs_login", "detail": "personal" }));
     }
 }

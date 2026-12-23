@@ -148,6 +148,9 @@ fn main() {
 
     if let Err(e) = rt.block_on(async_main(cli, config_path)) {
         eprintln!("Error: {e}");
+        if let error::LapiError::LoginRequired(account) = &e {
+            eprintln!("Iniciá sesión con: lapidrive auth login --account {account}");
+        }
         std::process::exit(1);
     }
 }

@@ -13,7 +13,7 @@ export type SyncProgress = { phase?: string; current_file?: string | null; activ
 export type Activity = { level: string; timestamp: number; account: string; message: string };
 export type OfficialOneDrive = { installed: boolean; running: boolean; autostart_enabled: boolean; accounts: { email?: string; display_name?: string; key_name: string; is_business: boolean; user_folder?: string }[] };
 export type State = {
-  status: { kind: string }; status_label: string; config: Config; accounts_runtime: Runtime[]; on_battery: boolean; lapidrive_autostart: boolean; context_menu_enabled: boolean;
+  status: { kind: string; detail?: string }; status_label: string; config: Config; accounts_runtime: Runtime[]; on_battery: boolean; lapidrive_autostart: boolean; context_menu_enabled: boolean;
   cloud_filter_active: boolean; official_onedrive: OfficialOneDrive | null; conflicts: Conflict[]; progress: SyncProgress | null; recent_activity: Activity[];
 };
 export type Entry = { name: string; path: string; is_dir: boolean; size: number; location: "on_prem" | "on_cloud" | "local_only"; excluded: boolean; local_exists: boolean; remote_id?: string | null };

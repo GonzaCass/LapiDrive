@@ -1851,7 +1851,9 @@ async fn post_auth_logout(
     match TokenStore::delete(&req.account) {
         Ok(()) => {
             st.activity
-                .push("warn", &req.account, "Sesión cerrada y token eliminado");
+                .push("info", &req.account, "Sesión cerrada");
+            // El motor guarda la sesión en memoria: sin recargarlo seguiría sincronizando.
+            let _ = st.cmd_tx.send(DaemonCommand::ReloadConfig).await;
             Json(ApiMsg {
                 ok: true,
                 message: format!("Sesión cerrada para '{}'", req.account),

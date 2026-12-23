@@ -6,10 +6,27 @@ use lapidrive::onedrive_detect::{detect_official_onedrive, to_lapidrive_account}
 use lapidrive::state::StateDb;
 use lapidrive::tray::run_tray;
 use lapidrive::ui::DEFAULT_UI_PORT;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::time::Duration;
+
+/// Le manda una acción al LapiDrive que ya está abierto. Devuelve `false` si no hay ninguno.
+/// Espera la respuesta: si se corta la conexión antes, el servidor descarta el pedido.
+fn notify_running(path: &str) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], DEFAULT_UI_PORT));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{DEFAULT_UI_PORT}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_ok() {
+        let _ = stream.read(&mut [0u8; 512]);
+    }
+    true
+}
 
 fn handle_context_menu_action(flag: &str, target: &str) {
     let config_path = default_config_path();
@@ -49,13 +66,7 @@ fn handle_context_menu_action(flag: &str, target: &str) {
                 }
             }
             // Si LapiDrive está corriendo, recargar configuración en caliente
-            let addr = SocketAddr::from(([127, 0, 0, 1], DEFAULT_UI_PORT));
-            if let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) {
-                let req = format!(
-                    "POST /api/action/reload HTTP/1.1\r\nHost: 127.0.0.1:{DEFAULT_UI_PORT}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                );
-                let _ = stream.write_all(req.as_bytes());
-            }
+            notify_running("/api/action/reload");
             return;
         }
     }
@@ -73,14 +84,12 @@ fn main() {
     let start_minimized = args.iter().any(|a| a == "--minimized");
 
     // Si LapiDrive ya está corriendo, pedirle a la instancia existente que muestre su ventana nativa y salir.
-    let addr = SocketAddr::from(([127, 0, 0, 1], DEFAULT_UI_PORT));
-    if let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) {
-        if !start_minimized {
-            let req = format!(
-                "POST /api/window/show HTTP/1.1\r\nHost: 127.0.0.1:{DEFAULT_UI_PORT}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            );
-            let _ = stream.write_all(req.as_bytes());
+    if start_minimized {
+        let addr = SocketAddr::from(([127, 0, 0, 1], DEFAULT_UI_PORT));
+        if TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok() {
+            return;
         }
+    } else if notify_running("/api/window/show") {
         return;
     }
 

@@ -5,7 +5,7 @@ import { Explorer } from "./Explorer";
 import { Feedback, toast, toastError } from "./kit/feedback";
 import { cn, fmtBytes, num } from "./kit/lib";
 import { Button, Loading, Progress, Tabs, Tag } from "./kit/ui";
-import { ActivityView, ConflictsView, Overview } from "./Overview";
+import { ActivityView, ConflictsView, Overview, Welcome } from "./Overview";
 import { SearchPalette } from "./Search";
 import { Filters, LoginDialog, OfficialView, SettingsView } from "./Settings";
 
@@ -66,7 +66,13 @@ export function App() {
   const paused = kind === "paused";
   const act = (url: string, payload?: unknown) => post(url, payload).then(refresh).catch(toastError);
   const percent = progress?.active && progress.total > 0 ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : null;
+  const enabled = state.accounts_runtime.filter(a => a.enabled);
+  // Nunca inició sesión, la cerró (falta el token) o le venció (lo avisa el motor).
+  const loginAccount = enabled.find(a => !a.authenticated)?.name ?? (kind === "needs_login" ? state.status.detail : undefined);
   const sum = (k: "on_prem_items" | "on_cloud_items") => state.accounts_runtime.reduce((a, r) => a + (r[k] ?? 0), 0);
+  // Primer uso: todavía no hay sesión ni archivos, así que solo se muestra cómo empezar.
+  const firstUse = (!state.config.accounts.length || !!loginAccount) && !enabled.some(a => a.authenticated) && sum("on_prem_items") + sum("on_cloud_items") === 0;
+  const start = () => (state.config.accounts.length ? setLogin(loginAccount ?? "") : setTab("settings"));
   const checkUpdate = async () => {
     try {
       const info = await post<UpdateInfo>("/api/update/check");
@@ -99,12 +105,12 @@ export function App() {
       </aside>
       <main className="flex min-w-0 flex-col">
         <header className="flex h-15 shrink-0 items-center gap-2.5 border-b px-5">
-          <button type="button" onClick={() => setSearching(true)} className="flex h-9 max-w-md min-w-0 flex-1 items-center gap-2.5 rounded-lg border bg-surface px-3 text-[13px] text-subtle transition-colors hover:bg-hover"><Search className="size-4 shrink-0" /><span className="truncate">Buscar en tu OneDrive</span><kbd className="ml-auto rounded border px-1.5 font-sans text-[11px]">Ctrl K</kbd></button>
+          {!firstUse && <button type="button" onClick={() => setSearching(true)} className="flex h-9 max-w-md min-w-0 flex-1 items-center gap-2.5 rounded-lg border bg-surface px-3 text-[13px] text-subtle transition-colors hover:bg-hover"><Search className="size-4 shrink-0" /><span className="truncate">Buscar en tu OneDrive</span><kbd className="ml-auto rounded border px-1.5 font-sans text-[11px]">Ctrl K</kbd></button>}
           <div className="ml-auto flex items-center gap-2.5">
             {state.on_battery && <Tag tone="warn"><BatteryLow />Con batería</Tag>}
-            <span role="status" className="flex items-center gap-2 text-[13px] text-muted"><i className={cn("size-2 rounded-full bg-ok", progress?.active && "animate-pulse bg-primary", paused && "bg-warn", kind === "error" && "bg-bad")} />{percent !== null ? `Sincronizando ${percent}%` : state.status_label || "Sincronizado"}</span>
-            <Button icon={paused ? <Play /> : <Pause />} onClick={() => act(paused ? "/api/action/resume" : "/api/action/pause")}>{paused ? "Reanudar" : "Pausar"}</Button>
-            <Button variant="primary" icon={<RefreshCw />} onClick={() => act("/api/action/sync")}>Sincronizar</Button>
+            <span role="status" className="flex items-center gap-2 text-[13px] text-muted"><i className={cn("size-2 rounded-full bg-ok", progress?.active && "animate-pulse bg-primary", (paused || kind === "needs_login" || firstUse) && "bg-warn", kind === "error" && "bg-bad")} />{percent !== null ? `Sincronizando ${percent}%` : kind === "error" ? "No se pudo sincronizar" : firstUse ? "Falta iniciar sesión" : state.status_label || "Sincronizado"}</span>
+            {!firstUse && <><Button icon={paused ? <Play /> : <Pause />} onClick={() => act(paused ? "/api/action/resume" : "/api/action/pause")}>{paused ? "Reanudar" : "Pausar"}</Button>
+            <Button variant="primary" icon={<RefreshCw />} onClick={() => act("/api/action/sync")}>Sincronizar</Button></>}
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-10">
@@ -112,8 +118,9 @@ export function App() {
             {update?.update_available && !dismissed && (
               <div className="flex items-center gap-3 rounded-xl border border-primary/35 bg-primary/8 px-4 py-3"><div className="min-w-0 flex-1 text-[13px]"><strong className="font-semibold">LapiDrive {update.latest_version} está disponible</strong><p className="truncate text-muted">{update.release_notes?.split("\n")[0] || "Se instala sin perder tu configuración."}</p></div><Button size="sm" variant="ghost" onClick={() => setDismissed(true)}>Más tarde</Button><Button size="sm" variant="primary" busy={installing} onClick={installUpdate}>Actualizar</Button></div>
             )}
-            {tab === "overview" && <Overview state={state} progress={progress} recent={recent} local={sum("on_prem_items")} cloud={sum("on_cloud_items")} reload={() => { loadRecent(); refresh().catch(toastError); }} onLogin={() => setLogin(state.config.accounts[0]?.name ?? "")} />}
-            {tab === "explorer" && <Explorer refresh={() => refresh().catch(toastError)} />}
+            {firstUse && (tab === "overview" || tab === "explorer") && <Welcome hasAccount={!!state.config.accounts.length} onStart={start} />}
+            {tab === "overview" && !firstUse && <Overview state={state} progress={progress} recent={recent} local={sum("on_prem_items")} cloud={sum("on_cloud_items")} reload={() => { loadRecent(); refresh().catch(toastError); }} loginAccount={loginAccount} onLogin={start} />}
+            {tab === "explorer" && !firstUse && <Explorer refresh={() => refresh().catch(toastError)} />}
             {tab === "activity" && <ActivityView events={state.recent_activity} />}
             {tab === "conflicts" && <ConflictsView conflicts={state.conflicts} refresh={refresh} />}
             {tab === "filters" && <Filters config={state.config} refresh={refresh} />}
